@@ -27,7 +27,7 @@ jobs:
       - name: Extract updated project
         run: |
           mkdir extracted
-          unzip -q "Rafeeqain-Rules-PDF-WhatsApp-Fix.zip" -d extracted
+          unzip -q "Rafeeqain-Rules-PDF-WhatsApp-Fix-v1.5.zip" -d extracted
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
