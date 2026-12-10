@@ -1,5 +1,5 @@
 
-name: Build Rafeeqain APK
+name: Build Rafeeqain Release APK
 
 on:
   workflow_dispatch:
@@ -24,19 +24,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract updated project
+      - name: Extract project
         run: |
           mkdir extracted
           unzip -q "Rafeeqain-Rules-PDF-WhatsApp-Fix-v1.5.zip" -d extracted
+
+      - name: Setup signing key
+        env:
+          KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+        run: |
+          echo "$KEY_BASE64" | base64 --decode > extracted/MitraHajiriAndroid/app/rafeeqain-signing-key.jks
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Build Release APK
+        working-directory: extracted/MitraHajiriAndroid
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
         run: |
-          cd extracted/MitraHajiriAndroid
           cat > force-kotlin.gradle <<'EOF'
           allprojects {
             configurations.configureEach {
@@ -49,11 +59,11 @@ jobs:
             }
           }
           EOF
-          gradle --no-daemon -I force-kotlin.gradle assembleDebug
+          gradle --no-daemon -I force-kotlin.gradle assembleRelease
 
-      - name: Upload APK
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Rafeeqain-APK
-          path: extracted/MitraHajiriAndroid/app/build/outputs/apk/debug/app-debug.apk
+          name: Rafeeqain-Release-APK
+          path: extracted/MitraHajiriAndroid/app/build/outputs/apk/release/app-release.apk
           
