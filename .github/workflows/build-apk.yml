@@ -1,5 +1,5 @@
 
-name: Build Rafeeqain v1.9 APK
+name: Build Rafeeqain Debug APK
 
 on:
   workflow_dispatch:
@@ -13,48 +13,45 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Extract v1.9 ZIP
+      - name: Extract Android project
+        shell: bash
         run: |
-          set -e
+          set -euo pipefail
           mkdir -p extracted
           unzip -oq Rafeeqain-Backup-PDF-Fix-v1.9.zip -d extracted
-          APP=$(find extracted -type f -path "*/app/build.gradle" -print -quit)
-          test -n "$APP"
-          DIR=$(dirname "$(dirname "$APP")")
-          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          APP_GRADLE="$(find extracted -type f \( -path '*/app/build.gradle' -o -path '*/app/build.gradle.kts' \) -print -quit)"
+          if [ -z "$APP_GRADLE" ]; then
+            echo "Android app Gradle file not found in the ZIP."
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$(dirname "$APP_GRADLE")")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-java@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Prepare signing key
-        env:
-          KEY: ${{ secrets.SIGNING_KEY_BASE64 }}
+      - name: Build debug APK
+        shell: bash
         run: |
-          set -e
-          test -n "$KEY"
-          mkdir -p "$PROJECT_DIR/app"
-          printf '%s' "$KEY" | base64 --decode > "$PROJECT_DIR/app/rafeeqain-signing-key.jks"
-          test -s "$PROJECT_DIR/app/rafeeqain-signing-key.jks"
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          gradle --no-daemon clean assembleDebug
 
-      - name: Build APK
-        env:
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-        run: gradle --no-daemon -p "$PROJECT_DIR" clean assembleRelease
-
-      - name: Upload APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Rafeeqain-v1.9-APK
-          path: extracted/**/app/build/outputs/apk/release/*.apk
+          name: Rafeeqain-debug-APK
+          path: extracted/**/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           
