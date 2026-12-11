@@ -22,23 +22,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           mkdir -p extracted
-
           unzip -oq Rafeeqain-Backup-PDF-Fix-v1.9.zip -d extracted
-
           APP_GRADLE="$(find extracted -type f \( -path '*/app/build.gradle' -o -path '*/app/build.gradle.kts' \) -print -quit)"
-
           if [ -z "$APP_GRADLE" ]; then
             echo "Android project not found in ZIP"
             exit 1
           fi
-
           PROJECT_DIR="$(dirname "$(dirname "$APP_GRADLE")")"
-
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-          echo "Project found: $PROJECT_DIR"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -51,10 +43,10 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Fix Kotlin duplicate dependencies
+      - name: Prepare Gradle fixes
         shell: bash
         run: |
-          cat > "$RUNNER_TEMP/kotlin-fix.gradle" <<'EOF'
+          cat > "$RUNNER_TEMP/ci-fixes.gradle" <<'EOF'
           allprojects {
               configurations.configureEach {
                   resolutionStrategy.force(
@@ -64,18 +56,26 @@ jobs:
                   )
               }
           }
+
+          gradle.projectsEvaluated {
+              allprojects { p ->
+                  if (p.plugins.hasPlugin("com.android.application")) {
+                      def androidExt = p.extensions.findByName("android")
+                      def debugType = androidExt?.buildTypes?.findByName("debug")
+                      if (debugType != null) {
+                          debugType.signingConfig = null
+                      }
+                  }
+              }
+          }
           EOF
 
-      - name: Build debug APK
+      - name: Build Debug APK
         shell: bash
         run: |
           set -euo pipefail
-
           cd "$PROJECT_DIR"
-
-          gradle --no-daemon \
-            -I "$RUNNER_TEMP/kotlin-fix.gradle" \
-            clean assembleDebug
+          gradle --no-daemon -I "$RUNNER_TEMP/ci-fixes.gradle" clean assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
