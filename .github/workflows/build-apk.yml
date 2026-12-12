@@ -2,34 +2,49 @@
 name: Build Rafeeqain Debug APK
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Build APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract Android project
-        shell: bash
+      - name: Check ZIP file
         run: |
-          set -euo pipefail
-          mkdir -p extracted
-          unzip -oq Rafeeqain-Backup-PDF-Fix-v1.9.zip -d extracted
-          APP_GRADLE="$(find extracted -type f \( -path '*/app/build.gradle' -o -path '*/app/build.gradle.kts' \) -print -quit)"
-          if [ -z "$APP_GRADLE" ]; then
-            echo "Android project not found in ZIP"
+          ZIP_FILE="Rafeeqain-v2.0-final-source.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: ZIP file not found: $ZIP_FILE"
+            echo "Files available in repository:"
+            ls -la
             exit 1
           fi
-          PROJECT_DIR="$(dirname "$(dirname "$APP_GRADLE")")"
+
+          echo "ZIP file found successfully."
+
+      - name: Extract Android project
+        run: |
+          mkdir -p extracted
+          unzip -q "Rafeeqain-v2.0-final-source.zip" -d extracted
+
+          PROJECT_DIR="extracted/MitraHajiriAndroid"
+
+          if [ ! -d "$PROJECT_DIR" ]; then
+            echo "ERROR: Android project folder not found."
+            find extracted -maxdepth 3 -type f
+            exit 1
+          fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Set up Java
@@ -38,49 +53,42 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Prepare Gradle fixes
-        shell: bash
+      - name: Prepare Gradle
         run: |
-          cat > "$RUNNER_TEMP/ci-fixes.gradle" <<'EOF'
-          allprojects {
-              configurations.configureEach {
-                  resolutionStrategy.force(
-                      "org.jetbrains.kotlin:kotlin-stdlib:1.8.22",
-                      "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22",
-                      "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22"
-                  )
-              }
-          }
+          cd "$PROJECT_DIR"
 
-          gradle.projectsEvaluated {
-              allprojects { p ->
-                  if (p.plugins.hasPlugin("com.android.application")) {
-                      def androidExt = p.extensions.findByName("android")
-                      def debugType = androidExt?.buildTypes?.findByName("debug")
-                      if (debugType != null) {
-                          debugType.signingConfig = null
-                      }
-                  }
-              }
-          }
-          EOF
+          if [ ! -f "./gradlew" ]; then
+            echo "ERROR: Gradle wrapper not found."
+            ls -la
+            exit 1
+          fi
+
+          chmod +x ./gradlew
 
       - name: Build Debug APK
-        shell: bash
         run: |
-          set -euo pipefail
           cd "$PROJECT_DIR"
-          gradle --no-daemon -I "$RUNNER_TEMP/ci-fixes.gradle" clean assembleDebug
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Verify APK
+        run: |
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK was not generated."
+            exit 1
+          fi
+
+          echo "APK generated successfully."
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Rafeeqain-debug-APK
-          path: extracted/**/app/build/outputs/apk/debug/*.apk
+          name: Rafeeqain-APK-v2.0
+          path: extracted/MitraHajiriAndroid/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           
