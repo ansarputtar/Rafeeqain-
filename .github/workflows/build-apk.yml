@@ -24,7 +24,7 @@ jobs:
           ZIP_FILE="Rafeeqain-v2.0-final-source.zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: ZIP file not found"
+            echo "ZIP file not found"
             ls -la
             exit 1
           fi
@@ -32,11 +32,7 @@ jobs:
           mkdir -p extracted
           unzip -q "$ZIP_FILE" -d extracted
 
-          if [ ! -d "extracted/MitraHajiriAndroid" ]; then
-            echo "ERROR: Android project folder not found"
-            find extracted -maxdepth 3
-            exit 1
-          fi
+          test -d extracted/MitraHajiriAndroid
 
           echo "PROJECT_DIR=extracted/MitraHajiriAndroid" >> "$GITHUB_ENV"
 
@@ -48,12 +44,11 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          accept-android-sdk-licenses: true
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Prepare Gradle
         run: |
