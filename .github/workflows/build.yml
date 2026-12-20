@@ -5,9 +5,6 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,51 +12,56 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify and extract project ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
-          ZIP_FILE="Rafeeqain-Android-Project-v3.zip"
-          test -f "$ZIP_FILE" || { echo "ZIP not found in repository root"; ls -la; exit 1; }
-          unzip -tq "$ZIP_FILE"
-          mkdir -p extracted
-          unzip -oq "$ZIP_FILE" -d extracted
-          test -f extracted/Rafeeqain-Android-Project/settings.gradle
-          test -f extracted/Rafeeqain-Android-Project/app/src/main/AndroidManifest.xml
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
-      - name: Set up Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: 21
 
-      - name: Set up Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Install Android SDK packages
-        shell: bash
+      - name: Find and extract project ZIP
         run: |
-          set -euo pipefail
-          ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort | tail -n 1)"
-          test -n "$SDKMANAGER"
-          set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          set -o pipefail
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          ZIP_FILE="$(find . -maxdepth 2 -type f -iname 'Rafeeqain-HTML-Android-Project.zip' -print -quit)"
+          if [ -z "$ZIP_FILE" ]; then echo 'Project ZIP not found'; exit 1; fi
+          mkdir project
+          unzip -q "$ZIP_FILE" -d project
+          test -f project/package.json
+          test -f project/www/index.html
+          test -f project/assets/icon-only.png
+
+      - name: Install packages and create Android project
+        working-directory: project
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+          npx capacitor-assets generate --android
+
+      - name: Set Android app label and camera permission
+        working-directory: project
+        run: |
+          STRINGS_FILE=android/app/src/main/res/values/strings.xml
+          if [ -f "$STRINGS_FILE" ]; then
+            sed -i 's#<string name="app_name">.*</string>#<string name="app_name">Rafeeqain</string>#' "$STRINGS_FILE"
+          fi
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <application#' "$MANIFEST"
 
       - name: Build debug APK
-        working-directory: extracted/Rafeeqain-Android-Project
-        run: gradle --no-daemon clean assembleDebug
-
-      - name: Verify APK
-        run: test -s extracted/Rafeeqain-Android-Project/app/build/outputs/apk/debug/app-debug.apk
+        working-directory: project/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: RAFEEQAIN-APK
-          path: extracted/Rafeeqain-Android-Project/app/build/outputs/apk/debug/app-debug.apk
+          path: project/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
