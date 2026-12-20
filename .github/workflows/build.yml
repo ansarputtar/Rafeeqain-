@@ -23,31 +23,41 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Find and extract project ZIP
+      - name: Extract RAFEEQAIN project ZIP
         run: |
           sudo apt-get update
           sudo apt-get install -y unzip
-          ZIP_FILE="$(find . -maxdepth 2 -type f -iname 'Rafeeqain-HTML-Android-Project.zip' -print -quit)"
-          if [ -z "$ZIP_FILE" ]; then echo 'Project ZIP not found'; exit 1; fi
+          ZIP_FILE="$(find . -maxdepth 2 -type f -iname 'Rafeeqain-HTML-Android-Project-ICON.zip' -print -quit)"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Rafeeqain-HTML-Android-Project-ICON.zip was not found in the repository root."
+            exit 1
+          fi
           mkdir project
           unzip -q "$ZIP_FILE" -d project
           test -f project/package.json
           test -f project/www/index.html
-          test -f project/assets/icon-only.png
+          test -f project/assets/icon.png
 
-      - name: Install packages and Android platform
+      - name: Install Capacitor Android and icon tools
         working-directory: project
         run: |
           npm install
           npm install @capacitor/android@^7.4.3
-          npx cap add android
-          npx cap sync android
+          npm install --save-dev @capacitor/assets@^3.0.5
 
-      - name: Generate Android app icons
+      - name: Create Android project
+        working-directory: project
+        run: npx cap add android
+
+      - name: Generate RAFEEQAIN launcher icons
         working-directory: project
         run: npx capacitor-assets generate --android
 
-      - name: Set Android app label and camera permission
+      - name: Sync Capacitor project
+        working-directory: project
+        run: npx cap sync android
+
+      - name: Set app label and camera permission
         working-directory: project
         run: |
           STRINGS_FILE=android/app/src/main/res/values/strings.xml
