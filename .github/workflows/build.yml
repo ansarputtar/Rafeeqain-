@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="Rafeeqain-Android-Project-v2.zip"
+          ZIP_FILE="Rafeeqain-Android-Project-v3.zip"
           test -f "$ZIP_FILE" || { echo "ZIP not found in repository root"; ls -la; exit 1; }
           unzip -tq "$ZIP_FILE"
           mkdir -p extracted
