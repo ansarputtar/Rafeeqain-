@@ -10,19 +10,23 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Extract ZIP
+      - name: Extract Project ZIP
         run: |
           sudo apt-get install -y unzip
           ZIP_FILE=$(find . -name 'Rafeeqain-Android-Project.zip' -print -quit)
@@ -33,9 +37,17 @@ jobs:
           test -n "$PACKAGE_FILE"
           echo "PROJECT_DIR=$(dirname "$PACKAGE_FILE")" >> "$GITHUB_ENV"
 
-      - name: Install dependencies
+      - name: Install Dependencies
         working-directory: ${{ env.PROJECT_DIR }}
         run: npm install
+
+      - name: Add RAFEEQAIN Icon
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          mkdir -p assets
+          cp "$GITHUB_WORKSPACE/rafeeqain_icon.png" assets/icon-only.png
+          npm install -D @capacitor/assets
+          npx capacitor-assets generate --android
 
       - name: Prepare Android
         working-directory: ${{ env.PROJECT_DIR }}
