@@ -1,70 +1,65 @@
-
 name: Build RAFEEQAIN APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - name: Verify and extract project ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_FILE="Rafeeqain-Android-Project-v2.zip"
+          test -f "$ZIP_FILE" || { echo "ZIP not found in repository root"; ls -la; exit 1; }
+          unzip -tq "$ZIP_FILE"
+          mkdir -p extracted
+          unzip -oq "$ZIP_FILE" -d extracted
+          test -f extracted/Rafeeqain-Android-Project/settings.gradle
+          test -f extracted/Rafeeqain-Android-Project/app/src/main/AndroidManifest.xml
 
-      - name: Setup Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '17'
 
-      - name: Extract Project ZIP
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Install Android SDK packages
+        shell: bash
         run: |
-          sudo apt-get install -y unzip
-          ZIP_FILE=$(find . -name 'Rafeeqain-Android-Project.zip' -print -quit)
-          test -n "$ZIP_FILE"
-          mkdir extracted
-          unzip -q "$ZIP_FILE" -d extracted
-          PACKAGE_FILE=$(find extracted -name package.json -not -path '*/node_modules/*' -print -quit)
-          test -n "$PACKAGE_FILE"
-          echo "PROJECT_DIR=$(dirname "$PACKAGE_FILE")" >> "$GITHUB_ENV"
+          set -euo pipefail
+          ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort | tail -n 1)"
+          test -n "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Install Dependencies
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: npm install
+      - name: Build debug APK
+        working-directory: extracted/Rafeeqain-Android-Project
+        run: gradle --no-daemon clean assembleDebug
 
-      - name: Add RAFEEQAIN Icon
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          mkdir -p assets
-          cp "$GITHUB_WORKSPACE/rafeeqain_icon.png" assets/icon-only.png
-          npm install -D @capacitor/assets
-          npx capacitor-assets generate --android
-
-      - name: Prepare Android
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          if [ ! -d android ]; then
-            npx cap add android
-          fi
-          npx cap sync android
-
-      - name: Build APK
-        working-directory: ${{ env.PROJECT_DIR }}/android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+      - name: Verify APK
+        run: test -s extracted/Rafeeqain-Android-Project/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: RAFEEQAIN-APK
-          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          path: extracted/Rafeeqain-Android-Project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
