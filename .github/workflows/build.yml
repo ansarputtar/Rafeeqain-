@@ -35,13 +35,17 @@ jobs:
           test -f project/www/index.html
           test -f project/assets/icon-only.png
 
-      - name: Install packages and create Android project
+      - name: Install packages and Android platform
         working-directory: project
         run: |
           npm install
+          npm install @capacitor/android@^7.4.3
           npx cap add android
           npx cap sync android
-          npx capacitor-assets generate --android
+
+      - name: Generate Android app icons
+        working-directory: project
+        run: npx capacitor-assets generate --android
 
       - name: Set Android app label and camera permission
         working-directory: project
@@ -51,7 +55,9 @@ jobs:
             sed -i 's#<string name="app_name">.*</string>#<string name="app_name">Rafeeqain</string>#' "$STRINGS_FILE"
           fi
           MANIFEST=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <application#' "$MANIFEST"
+          if ! grep -q 'android.permission.CAMERA' "$MANIFEST"; then
+            sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <application#' "$MANIFEST"
+          fi
 
       - name: Build debug APK
         working-directory: project/android
