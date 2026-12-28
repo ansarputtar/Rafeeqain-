@@ -4,7 +4,7 @@ name: Build Rafeeqain APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "master" ]
+    branches: [main, master]
 
 permissions:
   contents: read
@@ -12,34 +12,37 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Extract ZIP
         run: |
-          if [ -f "Rafeeqain_GitHub_APK.zip" ]; then
-            mkdir -p /tmp/rafeeqain-package
-            unzip -o Rafeeqain_GitHub_APK.zip \
-              -d /tmp/rafeeqain-package
-            cp -a /tmp/rafeeqain-package/Rafeeqain_GitHub_APK/. .
+          ZIP_FILE="Rafeeqain_GitHub_APK_FIXED.zip"
+          if [ -f "$ZIP_FILE" ]; then
+            mkdir -p /tmp/rafeeqain
+            unzip -o "$ZIP_FILE" -d /tmp/rafeeqain
+            cp -a /tmp/rafeeqain/Rafeeqain_GitHub_APK/. .
           fi
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: npm
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install Dependencies
+        run: npm install --no-audit --no-fund
 
       - name: Generate Android
-        run: npx cap add android
+        run: |
+          npx cap add android || true
 
       - name: Generate Icon and Splash
         run: npx capacitor-assets generate --android
