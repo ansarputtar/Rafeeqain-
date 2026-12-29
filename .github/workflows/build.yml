@@ -36,19 +36,22 @@ jobs:
           mkdir -p extracted
 
           ZIP=$(find . -maxdepth 2 -type f \
-            -iname 'Rafeeqain-Android-GitHub*.zip' | head -n 1)
+            -iname 'Rafeeqain-Android-GitHub.zip' | head -n 1)
 
           if [ -z "$ZIP" ]; then
-            echo "ZIP file not found!"
+            echo "ERROR: ZIP file not found!"
             exit 1
           fi
 
           unzip -oq "$ZIP" -d extracted
 
+          echo "ZIP Extracted Successfully!"
+
       - name: Locate Android Project
         shell: bash
         run: |
-          SETTINGS=$(find extracted -name settings.gradle | head -n 1)
+          SETTINGS=$(find extracted -type f \
+            -name settings.gradle | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
             echo "Android project not found!"
@@ -59,37 +62,21 @@ jobs:
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Repair Java Source Code
+      - name: Verify App Icon
         shell: bash
         run: |
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
+          test -f "$PROJECT_DIR/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
+          test -f "$PROJECT_DIR/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png"
+          echo "App Icon verified!"
 
-          project = Path(os.environ["PROJECT_DIR"])
+      - name: Verify Splash Screen
+        shell: bash
+        run: |
+          test -f "$PROJECT_DIR/app/src/main/res/drawable/splash_rafeeqain.jpg"
+          test -f "$PROJECT_DIR/app/src/main/res/layout/activity_splash.xml"
+          echo "Splash Screen verified!"
 
-          java = project / "app/src/main/java/com/rafeeqain/app/MainActivity.java"
-
-          if not java.exists():
-              raise SystemExit("MainActivity.java not found!")
-
-          code = java.read_text(encoding="utf-8")
-
-          # Fix accidental literal \n inserted in Java source
-          code = code.replace(
-              'true);\\n        settings.setSupportMultipleWindows(false);',
-              'true);\n        settings.setSupportMultipleWindows(false);'
-          )
-
-          java.write_text(code, encoding="utf-8")
-
-          if r'\n' in code:
-              raise SystemExit("Unexpected literal backslash-n remains!")
-
-          print("Java source repaired successfully!")
-          PY
-
-      - name: Repair Splash Screen
+      - name: Fix Splash Background
         shell: bash
         run: |
           cat > "$PROJECT_DIR/app/src/main/res/drawable/splash_background.xml" <<'EOF'
@@ -120,4 +107,4 @@ jobs:
           if-no-files-found: error
 
       - name: Build Complete
-        run: echo "Rafeeqain APK successfully built!"
+        run: echo "Rafeeqain APK Successfully Built!"
