@@ -1,12 +1,12 @@
-name: Build Rafeeqain APK
+
+name: Rafeeqain Auto APK Builder
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
-
-permissions:
-  contents: read
+    paths:
+      - '*.zip'
+      - '.github/workflows/build-apk.yml'
 
 jobs:
   build:
@@ -16,96 +16,24 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Extract Rafeeqain ZIP
-        run: |
-          ZIP=""
-          for f in Rafeeqain_GitHub_APK_FINAL.zip Rafeeqain_GitHub_APK_FIXED.zip; do
-            if [ -f "$f" ]; then
-              ZIP="$f"
-              break
-            fi
-          done
-
-          if [ -n "$ZIP" ]; then
-            mkdir -p /tmp/rafeeqain
-            unzip -o "$ZIP" -d /tmp/rafeeqain
-            cp -a /tmp/rafeeqain/Rafeeqain_GitHub_APK/. . 2>/dev/null || \
-            cp -a /tmp/rafeeqain/. .
-          fi
-
-          test -f package.json
-          test -f www/index.html
-          test -f assets/icon-only.png
-          test -f assets/splash.png
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: '17'
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Install Python Image Tools
+      - name: Extract ZIP Automatically
         run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-pil
-
-      - name: Install Dependencies
-        run: npm install --no-audit --no-fund
-
-      - name: Create Android Project
-        run: npx cap add android
-
-      - name: Generate Icon and Splash
-        run: npx capacitor-assets generate --android
-
-      - name: Apply Rafeeqain Launcher Icon
-        run: |
-          python3 - <<'PY'
-          from PIL import Image
-          from pathlib import Path
-
-          src = Image.open("assets/icon-only.png").convert("RGBA")
-          res = Path("android/app/src/main/res")
-
-          sizes = {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192
-          }
-
-          for folder, size in sizes.items():
-              d = res / folder
-              d.mkdir(parents=True, exist_ok=True)
-              im = src.resize(
-                  (size, size),
-                  Image.Resampling.LANCZOS
-              )
-              im.save(d / "ic_launcher.png")
-              im.save(d / "ic_launcher_round.png")
-              im.save(d / "ic_launcher_foreground.png")
-
-          print("Rafeeqain icon applied successfully")
-          PY
-
-      - name: Sync Android
-        run: npx cap sync android
+          mkdir extracted
+          unzip -q Rafeeqain-Android-GitHub.zip -d extracted
+          echo "ZIP Extracted Successfully"
 
       - name: Build APK
-        working-directory: android
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          gradle -p extracted/Rafeeqain-Android assembleDebug
 
-      - name: Upload Rafeeqain APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Rafeeqain-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          path: extracted/Rafeeqain-Android/app/build/outputs/apk/debug/app-debug.apk
