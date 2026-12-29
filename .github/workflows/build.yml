@@ -4,36 +4,107 @@ name: Rafeeqain Auto APK Builder
 on:
   workflow_dispatch:
   push:
-    paths:
-      - '*.zip'
-      - '.github/workflows/build-apk.yml'
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build Rafeeqain Android APK
     runs-on: ubuntu-latest
 
     steps:
+
+      # Step 1: Download Repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      # Step 2: Install Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract ZIP Automatically
-        run: |
-          mkdir extracted
-          unzip -q Rafeeqain-Android-GitHub.zip -d extracted
-          echo "ZIP Extracted Successfully"
+      # Step 3: Setup Gradle
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      - name: Build APK
+      # Step 4: Extract ZIP Automatically
+      - name: Extract Android Project
+        shell: bash
         run: |
-          gradle -p extracted/Rafeeqain-Android assembleDebug
+          ZIP_FILE=$(find . -maxdepth 2 -type f \
+            -iname 'Rafeeqain-Android-GitHub*.zip' | head -n 1)
 
-      - name: Upload APK
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: Rafeeqain ZIP file not found!"
+            exit 1
+          fi
+
+          mkdir -p extracted
+
+          unzip -oq "$ZIP_FILE" -d extracted
+
+          echo "ZIP Extracted Successfully!"
+
+      # Step 5: Find Android Project
+      - name: Locate Android Project
+        shell: bash
+        run: |
+          SETTINGS=$(find extracted -type f \
+            -name settings.gradle | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "Android Project Not Found!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Project Found: $PROJECT_DIR"
+
+      # Step 6: Fix Splash Screen XML
+      - name: Fix Splash Screen
+        shell: bash
+        run: |
+          mkdir -p "$PROJECT_DIR/app/src/main/res/drawable"
+
+          cat > "$PROJECT_DIR/app/src/main/res/drawable/splash_background.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item>
+                  <shape android:shape="rectangle">
+                      <solid android:color="#061D19" />
+                  </shape>
+              </item>
+              <item>
+                  <bitmap
+                      android:src="@drawable/splash_rafeeqain"
+                      android:gravity="fill" />
+              </item>
+          </layer-list>
+          EOF
+
+      # Step 7: Build APK
+      - name: Build Android APK
+        run: |
+          gradle -p "$PROJECT_DIR" assembleDebug
+
+      # Step 8: Upload APK
+      - name: Upload Rafeeqain APK
         uses: actions/upload-artifact@v4
         with:
           name: Rafeeqain-APK
-          path: extracted/Rafeeqain-Android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      # Step 9: Build Complete
+      - name: Build Success
+        run: echo "Rafeeqain APK Build Successfully!"
